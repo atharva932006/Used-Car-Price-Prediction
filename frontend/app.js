@@ -3,6 +3,7 @@ const C = window.Charts, { num, inr, lakh, L, esc } = C, $ = id => document.getE
 const post = (type, o = {}) => parent.postMessage({ isStreamlitMessage: true, type, ...o }, "*");
 const OWNERS = ["First", "Second", "Third", "Fourth+"];
 const FEATURE = { car: "Car model", age: "Age", brand: "Brand", transmission: "Gearbox", km_driven: "Kilometres", fuel: "Fuel", previous_owners: "Owners" };
+const scroller = $("scrollRoot") || document.documentElement;
 let M, K, started = false, pending = null, timer, redraw = [];
 const car = { brand: null, model: null, year: 2020, km: 50000, fuel: null, gear: null, owners: null };
 
@@ -14,7 +15,9 @@ addEventListener("message", e => {
   if (pending && reply && reply.id === pending) finish(reply);
 });
 post("streamlit:componentReady", { apiVersion: 1 });
-post("streamlit:setFrameHeight", { height: innerHeight || 800 });
+const syncHeight = () => post("streamlit:setFrameHeight", { height: innerHeight || 800 });
+syncHeight();
+addEventListener("resize", syncHeight);
 
 /* ---------- form ---------- */
 const radios = (box, name, opts, cur, pick) => {
@@ -84,7 +87,7 @@ const copy = (k, h, p, extra = "") => `<div class="story-copy"><p class="kicker"
 const q = d => `<b>${lakh(d.median)} middle price</b>Half ask ${L(d.p25)} to ${L(d.p75)}<br>${num(d.n)} listings`;
 // Draw now so the page height never shifts under a scrolling link; animate when first seen.
 const later = (el, f) => { f(); redraw.push(f);
-  new IntersectionObserver((es, o) => { if (es.some(e => e.isIntersecting)) { o.disconnect(); grow(el); } }, { rootMargin: "0px 0px -12% 0px" }).observe(el); };
+  new IntersectionObserver((es, o) => { if (es.some(e => e.isIntersecting)) { o.disconnect(); grow(el); } }, { root: $("scrollRoot"), rootMargin: "0px 0px -12% 0px" }).observe(el); };
 function grow(el) { if (!C.anim) return;
   el.querySelectorAll("path.ln").forEach(p => p.animate([{ strokeDasharray: "1", strokeDashoffset: 1 }, { strokeDasharray: "1", strokeDashoffset: 0 }], { duration: 1300, easing: "cubic-bezier(.3,0,.2,1)" }));
   el.querySelectorAll("rect.b").forEach((r, i) => { const wide = +r.getAttribute("width") > +r.getAttribute("height") && el.dataset.h; r.style.transformBox = "fill-box"; r.style.transformOrigin = wide || el.dataset.h ? "left" : "bottom"; r.animate([{ transform: el.dataset.h ? "scaleX(0)" : "scaleY(0)" }, { transform: "none" }], { duration: 700, delay: i * 22, fill: "backwards", easing: "cubic-bezier(.2,.8,.2,1)" }); }); }
@@ -135,7 +138,7 @@ function about() {
   $("models-table").innerHTML = `<table class="mt"><thead><tr><th scope="col">Model</th><th scope="col">MAE</th><th scope="col">RMSE</th><th scope="col">R²</th><th scope="col">Cross-validated R², average and 5 rounds</th></tr></thead><tbody>${R.map(m => `<tr class="${m === w ? "win" : ""}"><th scope="row">${m.model.toUpperCase()}${m === w ? "<small>Selected: best cross-validated score</small>" : ""}</th><td data-l="MAE">${inr(m.mae)}</td><td data-l="RMSE">${inr(m.rmse)}</td><td data-l="R²">${m.r2.toFixed(3)}</td><td class="cv" data-l="Cross-validated R², average and 5 rounds">${m.cv_r2.toFixed(3)}${strip(m)}</td></tr>`).join("")}</tbody></table>`;
   const I = M.importance, mx = I[0].r2_drop, d = $("drivers");
   d.innerHTML = `<h3>${I[0].feature === "car" && I[1].feature === "age" ? "WHICH CAR IT IS, THEN HOW OLD" : FEATURE[I[0].feature].toUpperCase() + " MATTERS MOST"}</h3><p>We scrambled one fact at a time and measured how much R² fell. A longer bar means the estimate leans on that fact more.</p>${I.map(f => `<div class="bar"><span>${FEATURE[f.feature]}</span><i style="--w:${Math.max(.6, f.r2_drop / mx * 100)}%"></i><b>${f.r2_drop.toFixed(3)}</b></div>`).join("")}`;
-  d.classList.add("wait"); new IntersectionObserver((e, o) => { if (e[0].isIntersecting) { d.classList.remove("wait"); o.disconnect(); } }, { threshold: .3 }).observe(d);
+  d.classList.add("wait"); new IntersectionObserver((e, o) => { if (e[0].isIntersecting) { d.classList.remove("wait"); o.disconnect(); } }, { root: $("scrollRoot"), threshold: .3 }).observe(d);
   const a = $("accuracy"); a.innerHTML = copy("PREDICTED VS ACTUAL", `HALF OF ESTIMATES LAND WITHIN ${w.median_pct_error}%`, ["Each dot is a car the model had never seen. On the dashed line, the estimate matched the asking price exactly.", "The spread widens as cars get dearer, and there are fewer of those to learn from."]) + `<figure><figcaption>${M.test_sample.length} random test cars, up to ₹40 lakh</figcaption><div class="plot"></div></figure>`;
   const pl = a.querySelector(".plot"), pts = M.test_sample.filter(p => Math.max(...p) <= 4e6);
   a.querySelector("figcaption").textContent = `${pts.length} of ${M.test_sample.length} randomly chosen test cars (those up to ₹40 lakh)`;
@@ -153,21 +156,28 @@ function boot() {
   $("km").oninput = e => { const s = e.target.value.replace(/\D/g, ""); setKm(s ? +s : null, "text"); }; $("km").onblur = () => car.km != null && ($("km").value = num(car.km));
   $("form").onsubmit = submit; setYear(); setKm(50000); market(); about();
   $("topCars").innerHTML = K.overview.top_cars.map(t => { const b = Object.keys(M.form).find(b => t.car.startsWith(b + " ")), m = t.car.slice(b.length + 1); return `<li><button type="button" data-b="${esc(b)}" data-m="${esc(m)}"><strong>${esc(t.car.toUpperCase())}</strong><span class="n">${num(t.n)} listings</span><span class="p">${lakh(t.median)}</span><svg viewBox="0 0 30 20" aria-hidden="true"><path d="M0 10h27M18 1l9 9-9 9"/></svg></button></li>`; }).join("");
-  $("topCars").onclick = e => { const b = e.target.closest("button"); if (!b) return; document.querySelector(`#brands input[value="${b.dataset.b}"]`).checked = true; setBrand(b.dataset.b); document.querySelector(`#models input[value="${b.dataset.m}"]`).checked = true; setModel(b.dataset.m); document.querySelectorAll(".step")[1].scrollIntoView(); };
-  if (C.anim) { const io = new IntersectionObserver(es => es.forEach(e => e.isIntersecting && (e.target.classList.add("in"), io.unobserve(e.target))), { threshold: 0 }); ["h-explore", "h-value", "h-market", "h-about"].forEach(i => { $(i).classList.add("wipe"); io.observe($(i)); }); }
+  $("topCars").onclick = e => { const b = e.target.closest("button"); if (!b) return;
+    const bi = document.querySelector(`#brands input[value="${CSS.escape(b.dataset.b)}"]`); if (bi) bi.checked = true;
+    setBrand(b.dataset.b);
+    const mi = document.querySelector(`#models input[value="${CSS.escape(b.dataset.m)}"]`); if (mi) mi.checked = true;
+    setModel(b.dataset.m);
+    const step2 = document.querySelectorAll(".step")[1]; if (step2) step2.scrollIntoView({ behavior: C.anim ? "smooth" : "auto" }); };
+  if (C.anim) { const io = new IntersectionObserver(es => es.forEach(e => e.isIntersecting && (e.target.classList.add("in"), io.unobserve(e.target))), { root: $("scrollRoot"), threshold: 0 }); ["h-explore", "h-value", "h-market", "h-about"].forEach(i => { $(i).classList.add("wipe"); io.observe($(i)); }); }
+  onScroll();
   let w = innerWidth, rt; addEventListener("resize", () => { if (innerWidth === w) return; w = innerWidth; clearTimeout(rt); rt = setTimeout(() => redraw.forEach(f => f()), 150); });
 }
 
 /* ---------- navigation and scroll ---------- */
 const nav = $("nav"), burger = $("burger"), menu = o => { nav.classList.toggle("open", o); burger.setAttribute("aria-expanded", o); burger.lastElementChild.textContent = o ? "Close" : "Menu"; };
 burger.onclick = () => menu(!nav.classList.contains("open")); addEventListener("keydown", e => { if (e.key === "Escape" && nav.classList.contains("open")) { menu(false); burger.focus(); } });
-document.addEventListener("click", e => { const a = e.target.closest('a[href^="#"]'); if (!a) return; e.preventDefault(); menu(false); const t = $(a.hash.slice(1)); if (t) t.scrollIntoView(); if (a.classList.contains("skip")) t.querySelector("input")?.focus({ preventScroll: true }); });
+document.addEventListener("click", e => { const a = e.target.closest('a[href^="#"]'); if (!a) return; e.preventDefault(); menu(false); const t = $(a.hash.slice(1)); if (t) t.scrollIntoView({ behavior: C.anim ? "smooth" : "auto", block: "start" }); if (a.classList.contains("skip")) t?.querySelector("input")?.focus({ preventScroll: true }); });
 const links = [...document.querySelectorAll("#menu a")], jumps = [...document.querySelectorAll(".jump a")];
-const current = (as, y) => { let hit = null; as.forEach(a => { const t = $(a.hash.slice(1)); if (t.getBoundingClientRect().top <= y) hit = a; }); as.forEach(a => a === hit ? a.setAttribute("aria-current", "true") : a.removeAttribute("aria-current")); return hit; };
+const current = (as, y) => { let hit = null; as.forEach(a => { const t = $(a.hash.slice(1)); if (t && t.getBoundingClientRect().top <= y) hit = a; }); as.forEach(a => a === hit ? a.setAttribute("aria-current", "true") : a.removeAttribute("aria-current")); return hit; };
 let last, tick = false;
-function onScroll() { tick = false; nav.classList.toggle("solid", scrollY > 40); current(links, innerHeight * .4);
+function onScroll() { tick = false; const sy = scroller.scrollTop, vh = scroller.clientHeight || innerHeight;
+  nav.classList.toggle("solid", sy > 40); current(links, vh * .4);
   const j = current(jumps, 200); if (j && j !== last) { last = j; const b = j.parentElement; b.scrollTo({ left: j.offsetLeft - b.clientWidth / 2 + j.clientWidth / 2 }); }
-  if (C.anim) { if (scrollY < innerHeight) $("heroCar").style.transform = `translate3d(${scrollY * .1}px,${scrollY * .28}px,0) scale(${1 + scrollY / 9000})`;
-    document.querySelectorAll("[data-drift]").forEach(i => { const r = i.parentElement.getBoundingClientRect(); if (r.bottom > 0 && r.top < innerHeight) i.style.transform = `translate3d(${r.top * .12}px,0,0)`; }); } }
-addEventListener("scroll", () => { if (!tick) { tick = true; requestAnimationFrame(onScroll); } }, { passive: true }); onScroll();
+  if (C.anim) { if (sy < vh) $("heroCar").style.transform = `translate3d(${sy * .1}px,${sy * .28}px,0) scale(${1 + sy / 9000})`;
+    document.querySelectorAll("[data-drift]").forEach(i => { const r = i.parentElement.getBoundingClientRect(); if (r.bottom > 0 && r.top < vh) i.style.transform = `translate3d(${r.top * .12}px,0,0)`; }); } }
+scroller.addEventListener("scroll", () => { if (!tick) { tick = true; requestAnimationFrame(onScroll); } }, { passive: true }); onScroll();
 })();

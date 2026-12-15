@@ -15,7 +15,14 @@ import joblib
 import streamlit as st
 import streamlit.components.v1 as components
 
-from train_model import MARKET_PATH, METRICS_PATH, MODEL_PATH, load_and_clean, train_and_evaluate
+from train_model import (
+    MARKET_PATH,
+    METRICS_PATH,
+    MODEL_PATH,
+    load_and_clean,
+    rebuild_best_pipeline,
+    train_and_evaluate,
+)
 from valuation import validate, value_car
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -44,7 +51,7 @@ autovalue = components.declare_component("autovalue", path=str(BASE_DIR / "front
 
 @st.cache_resource(show_spinner="Starting AutoValue…")
 def load_pipeline():
-    """Load the saved pipeline; retrain from the bundled data if scikit-learn's version differs."""
+    """Load the saved pipeline; rebuild fast if scikit-learn's version differs."""
     if MODEL_PATH.exists() and METRICS_PATH.exists() and MARKET_PATH.exists():
         try:
             with warnings.catch_warnings(record=True) as caught:
@@ -53,7 +60,8 @@ def load_pipeline():
             if not any(w.category.__name__ == "InconsistentVersionWarning" for w in caught):
                 return pipeline
         except Exception:
-            log.exception("Saved pipeline could not be loaded; retraining")
+            log.exception("Saved pipeline could not be loaded; rebuilding")
+        return rebuild_best_pipeline()
     train_and_evaluate(verbose=False)
     return joblib.load(MODEL_PATH)
 

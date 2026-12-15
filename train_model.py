@@ -91,13 +91,12 @@ def linear_features() -> ColumnTransformer:
 
 
 def tree_features() -> ColumnTransformer:
-    # TargetEncoder cross-fits internally, so a row never sees its own price.
-    folds = KFold(5, shuffle=True, random_state=SEED)
+    # TargetEncoder cross-fits internally (int cv=5 works across sklearn 1.6-1.10+).
     return ColumnTransformer([
         ("num", "passthrough", NUMERIC),
         ("low", OneHotEncoder(categories=[["CNG", "Diesel", "Electric", "Petrol"], ["Automatic", "Manual"]],
                               handle_unknown="ignore", sparse_output=False), LOW_CARD),
-        ("high", TargetEncoder(target_type="continuous", cv=folds), HIGH_CARD),
+        ("high", TargetEncoder(target_type="continuous", cv=5, random_state=SEED), HIGH_CARD),
     ])
 
 
@@ -257,6 +256,37 @@ def train_and_evaluate(verbose: bool = True) -> dict[str, Any]:
     METRICS_PATH.write_text(json.dumps(payload, ensure_ascii=False, indent=1), encoding="utf-8")
     MARKET_PATH.write_text(json.dumps(market_data(df), ensure_ascii=False, indent=1), encoding="utf-8")
     return payload
+
+
+def rebuild_best_pipeline() -> Any:
+    """Fast-fit the selected model from saved best_params when runtime sklearn differs."""
+    MODELS_DIR.mkdir(exist_ok=True)
+    df, _ = load_and_clean()
+    X, y = df[FEATURES], df[TARGET]
+    X_tr, _, y_tr, _ = train_test_split(X, y, test_size=0.2, random_state=SEED)
+
+    best_params: dict[str, Any] = {"min_samples_leaf": 3, "max_features": 0.8}
+    selected = "Random Forest"
+    if METRICS_PATH.exists():
+        saved = json.loads(METRICS_PATH.read_text(encoding="utf-8"))
+        selected = saved.get("selected", selected)
+        match = next((m for m in saved.get("models", []) if m.get("model") == selected), None)
+        if match and isinstance(match.get("best_params"), dict):
+            best_params = match["best_params"]
+
+    if selected == "Linear Regression":
+        est = log_price(linear_features(), LinearRegression())
+    elif selected == "Decision Tree":
+        est = log_price(tree_features(), DecisionTreeRegressor(random_state=SEED, **best_params))
+    else:
+        est = log_price(
+            tree_features(),
+            RandomForestRegressor(n_estimators=120, random_state=SEED, n_jobs=-1, **best_params),
+        )
+
+    est.fit(X_tr, y_tr)
+    joblib.dump(est, MODEL_PATH, compress=3)
+    return est
 
 
 if __name__ == "__main__":

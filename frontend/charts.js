@@ -21,10 +21,10 @@ function wire(svg) {
     el.addEventListener("focus", () => { const r = el.getBoundingClientRect(); show(el.dataset.tip, r.x + r.width / 2, r.y + 20); });
   });
 }
-addEventListener("scroll", hide, { passive: true });
+(document.getElementById("scrollRoot") || window).addEventListener("scroll", hide, { passive: true });
 
-const ticks = (max, n = 4) => { const raw = max / n, p = 10 ** Math.floor(Math.log10(raw));
-  const s = [1, 2, 2.5, 5, 10].find(k => k * p >= raw) * p, out = []; for (let v = 0; v < max + s * .999; v += s) out.push(+v.toFixed(6)); return out; };
+const ticks = (max, n = 4) => { const safe = Math.max(1, max || 1), raw = safe / n, p = 10 ** Math.floor(Math.log10(raw));
+  const s = [1, 2, 2.5, 5, 10].find(k => k * p >= raw) * p, out = []; for (let v = 0; v < safe + s * .999; v += s) out.push(+v.toFixed(6)); return out; };
 const dims = (el, ratio = .56, min = 300) => { const W = Math.max(280, el.clientWidth); return [W, Math.max(min, Math.min(560, W * ratio))]; };
 const put = (el, W, H, label, body) => { el.innerHTML = `<svg class="c" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}">${body}</svg>`; wire(el.firstChild); };
 const ygrid = (t, y, l, r, f) => t.map(v => `<line class="${v ? "grid" : "axis"}" x1="${l}" x2="${r}" y1="${y(v)}" y2="${y(v)}"/><text x="${l - 9}" y="${y(v) + 4}" text-anchor="end">${f(v)}</text>`).join("");
