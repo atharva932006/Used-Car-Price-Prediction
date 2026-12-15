@@ -1,0 +1,990 @@
+{
+  "project_title": "Used Car Price Prediction System Using Machine Learning",
+  "case_study_no": 191,
+  "app_name": "AutoValue \u2014 Used Car Price Estimator",
+  "random_state": 42,
+  "test_size": 0.2,
+  "dataset": {
+    "raw_rows": 980,
+    "missing_dropped": 0,
+    "duplicates_removed": 51,
+    "outliers_removed": 7,
+    "cleaned_rows": 922,
+    "train_rows": 737,
+    "test_rows": 185,
+    "price_min": 35000,
+    "price_max": 2800000,
+    "price_median": 350000,
+    "price_mean": 462075.8,
+    "currency": "INR",
+    "source": "CarDekho Used Cars Public Dataset (980-record reproducible sample, random_state=42)"
+  },
+  "schema": {
+    "features": [
+      "brand",
+      "year",
+      "km_driven",
+      "fuel",
+      "transmission",
+      "owner"
+    ],
+    "target": "selling_price",
+    "brands": [
+      "Audi",
+      "BMW",
+      "Chevrolet",
+      "Daewoo",
+      "Datsun",
+      "Fiat",
+      "Ford",
+      "Honda",
+      "Hyundai",
+      "Jaguar",
+      "Land Rover",
+      "Mahindra",
+      "Maruti",
+      "Mercedes-Benz",
+      "Nissan",
+      "OpelCorsa",
+      "Renault",
+      "Skoda",
+      "Tata",
+      "Toyota",
+      "Volkswagen",
+      "Volvo"
+    ],
+    "fuels": [
+      "CNG",
+      "Diesel",
+      "LPG",
+      "Petrol"
+    ],
+    "transmissions": [
+      "Automatic",
+      "Manual"
+    ],
+    "owners": [
+      "First Owner",
+      "Fourth & Above Owner",
+      "Second Owner",
+      "Test Drive Car",
+      "Third Owner"
+    ],
+    "year_min": 1996,
+    "year_max": 2020,
+    "km_min": 1000,
+    "km_max": 350000,
+    "brand_counts": {
+      "Maruti": 276,
+      "Hyundai": 171,
+      "Mahindra": 83,
+      "Tata": 76,
+      "Honda": 61,
+      "Toyota": 49,
+      "Ford": 48,
+      "Chevrolet": 35,
+      "Renault": 27,
+      "Volkswagen": 21,
+      "Skoda": 15,
+      "Fiat": 13,
+      "Nissan": 13,
+      "Audi": 9,
+      "Datsun": 9,
+      "BMW": 7,
+      "Mercedes-Benz": 4,
+      "Daewoo": 1,
+      "Jaguar": 1,
+      "Land Rover": 1,
+      "OpelCorsa": 1,
+      "Volvo": 1
+    }
+  },
+  "model_comparison": [
+    {
+      "model": "Linear Regression",
+      "mae": 155184.42,
+      "rmse": 241397.01,
+      "r2": 0.6361,
+      "cv_r2": null,
+      "best_params": {},
+      "train_time_sec": 0.008
+    },
+    {
+      "model": "Decision Tree Regressor",
+      "mae": 165791.38,
+      "rmse": 253290.24,
+      "r2": 0.5993,
+      "cv_r2": 0.519,
+      "best_params": {
+        "max_depth": 7,
+        "min_samples_leaf": 6,
+        "min_samples_split": 2
+      },
+      "train_time_sec": 3.543
+    },
+    {
+      "model": "Random Forest Regressor",
+      "mae": 142461.05,
+      "rmse": 216535.52,
+      "r2": 0.7072,
+      "cv_r2": 0.6531,
+      "best_params": {
+        "max_depth": 10,
+        "min_samples_leaf": 1,
+        "min_samples_split": 5,
+        "n_estimators": 200
+      },
+      "train_time_sec": 17.433
+    }
+  ],
+  "best_model": {
+    "model": "Random Forest Regressor",
+    "mae": 142461.05,
+    "rmse": 216535.52,
+    "r2": 0.7072,
+    "cv_r2": 0.6531,
+    "best_params": {
+      "max_depth": 10,
+      "min_samples_leaf": 1,
+      "min_samples_split": 5,
+      "n_estimators": 200
+    },
+    "train_time_sec": 17.433
+  },
+  "permutation_importance": [
+    {
+      "feature": "year",
+      "importance_mean": 0.4002,
+      "importance_std": 0.0526
+    },
+    {
+      "feature": "fuel",
+      "importance_mean": 0.3143,
+      "importance_std": 0.0763
+    },
+    {
+      "feature": "transmission",
+      "importance_mean": 0.2989,
+      "importance_std": 0.0481
+    },
+    {
+      "feature": "brand",
+      "importance_mean": 0.1482,
+      "importance_std": 0.025
+    },
+    {
+      "feature": "km_driven",
+      "importance_mean": 0.0709,
+      "importance_std": 0.0216
+    },
+    {
+      "feature": "owner",
+      "importance_mean": 0.0072,
+      "importance_std": 0.0092
+    }
+  ],
+  "encoded_feature_importance": [
+    {
+      "feature": "year",
+      "importance": 0.2793
+    },
+    {
+      "feature": "transmission_Automatic",
+      "importance": 0.1604
+    },
+    {
+      "feature": "transmission_Manual",
+      "importance": 0.1275
+    },
+    {
+      "feature": "km_driven",
+      "importance": 0.11
+    },
+    {
+      "feature": "brand_Toyota",
+      "importance": 0.0941
+    },
+    {
+      "feature": "fuel_Diesel",
+      "importance": 0.0665
+    },
+    {
+      "feature": "fuel_Petrol",
+      "importance": 0.0383
+    },
+    {
+      "feature": "brand_infrequent_sklearn",
+      "importance": 0.0193
+    },
+    {
+      "feature": "brand_Ford",
+      "importance": 0.0119
+    },
+    {
+      "feature": "brand_Audi",
+      "importance": 0.0116
+    },
+    {
+      "feature": "brand_Tata",
+      "importance": 0.0111
+    },
+    {
+      "feature": "brand_Maruti",
+      "importance": 0.0107
+    },
+    {
+      "feature": "brand_Honda",
+      "importance": 0.0091
+    },
+    {
+      "feature": "owner_First Owner",
+      "importance": 0.008
+    },
+    {
+      "feature": "brand_Mahindra",
+      "importance": 0.0074
+    }
+  ],
+  "test_actual_vs_predicted": [
+    {
+      "actual": 250000,
+      "predicted": 195791
+    },
+    {
+      "actual": 160000,
+      "predicted": 323559
+    },
+    {
+      "actual": 540000,
+      "predicted": 479853
+    },
+    {
+      "actual": 180000,
+      "predicted": 567297
+    },
+    {
+      "actual": 90000,
+      "predicted": 136324
+    },
+    {
+      "actual": 650000,
+      "predicted": 504669
+    },
+    {
+      "actual": 325000,
+      "predicted": 376010
+    },
+    {
+      "actual": 509999,
+      "predicted": 516732
+    },
+    {
+      "actual": 60000,
+      "predicted": 83511
+    },
+    {
+      "actual": 250000,
+      "predicted": 79170
+    },
+    {
+      "actual": 229999,
+      "predicted": 273702
+    },
+    {
+      "actual": 1100000,
+      "predicted": 856445
+    },
+    {
+      "actual": 625000,
+      "predicted": 350105
+    },
+    {
+      "actual": 725000,
+      "predicted": 929015
+    },
+    {
+      "actual": 225000,
+      "predicted": 201151
+    },
+    {
+      "actual": 200000,
+      "predicted": 164830
+    },
+    {
+      "actual": 640000,
+      "predicted": 675316
+    },
+    {
+      "actual": 725000,
+      "predicted": 486959
+    },
+    {
+      "actual": 360000,
+      "predicted": 538715
+    },
+    {
+      "actual": 350000,
+      "predicted": 520639
+    },
+    {
+      "actual": 434999,
+      "predicted": 863665
+    },
+    {
+      "actual": 90000,
+      "predicted": 90666
+    },
+    {
+      "actual": 210000,
+      "predicted": 141587
+    },
+    {
+      "actual": 95000,
+      "predicted": 140921
+    },
+    {
+      "actual": 1800000,
+      "predicted": 840945
+    },
+    {
+      "actual": 690000,
+      "predicted": 651900
+    },
+    {
+      "actual": 430000,
+      "predicted": 770262
+    },
+    {
+      "actual": 450000,
+      "predicted": 570807
+    },
+    {
+      "actual": 140000,
+      "predicted": 126342
+    },
+    {
+      "actual": 175000,
+      "predicted": 204992
+    },
+    {
+      "actual": 869999,
+      "predicted": 675163
+    },
+    {
+      "actual": 300000,
+      "predicted": 436107
+    },
+    {
+      "actual": 655000,
+      "predicted": 638594
+    },
+    {
+      "actual": 350000,
+      "predicted": 230870
+    },
+    {
+      "actual": 220000,
+      "predicted": 253973
+    },
+    {
+      "actual": 450000,
+      "predicted": 531594
+    },
+    {
+      "actual": 100000,
+      "predicted": 169891
+    },
+    {
+      "actual": 320000,
+      "predicted": 319548
+    },
+    {
+      "actual": 600000,
+      "predicted": 653818
+    },
+    {
+      "actual": 350000,
+      "predicted": 308773
+    },
+    {
+      "actual": 229999,
+      "predicted": 178791
+    },
+    {
+      "actual": 220000,
+      "predicted": 355703
+    },
+    {
+      "actual": 660000,
+      "predicted": 881231
+    },
+    {
+      "actual": 320000,
+      "predicted": 344691
+    },
+    {
+      "actual": 150000,
+      "predicted": 156150
+    },
+    {
+      "actual": 250000,
+      "predicted": 173579
+    },
+    {
+      "actual": 300000,
+      "predicted": 305126
+    },
+    {
+      "actual": 700000,
+      "predicted": 855559
+    },
+    {
+      "actual": 1490000,
+      "predicted": 1899531
+    },
+    {
+      "actual": 550000,
+      "predicted": 267497
+    },
+    {
+      "actual": 1300000,
+      "predicted": 1099754
+    },
+    {
+      "actual": 525000,
+      "predicted": 378997
+    },
+    {
+      "actual": 120000,
+      "predicted": 135433
+    },
+    {
+      "actual": 430000,
+      "predicted": 377583
+    },
+    {
+      "actual": 625000,
+      "predicted": 810496
+    },
+    {
+      "actual": 800000,
+      "predicted": 448777
+    },
+    {
+      "actual": 138000,
+      "predicted": 288896
+    },
+    {
+      "actual": 265000,
+      "predicted": 162618
+    },
+    {
+      "actual": 750000,
+      "predicted": 945039
+    },
+    {
+      "actual": 525000,
+      "predicted": 478137
+    },
+    {
+      "actual": 324000,
+      "predicted": 333518
+    },
+    {
+      "actual": 110000,
+      "predicted": 144662
+    },
+    {
+      "actual": 550000,
+      "predicted": 654713
+    },
+    {
+      "actual": 450000,
+      "predicted": 668259
+    },
+    {
+      "actual": 150000,
+      "predicted": 155173
+    },
+    {
+      "actual": 751000,
+      "predicted": 673170
+    },
+    {
+      "actual": 295000,
+      "predicted": 496394
+    },
+    {
+      "actual": 910000,
+      "predicted": 650326
+    },
+    {
+      "actual": 450000,
+      "predicted": 463953
+    },
+    {
+      "actual": 600000,
+      "predicted": 515354
+    },
+    {
+      "actual": 190000,
+      "predicted": 518540
+    },
+    {
+      "actual": 140000,
+      "predicted": 209322
+    },
+    {
+      "actual": 1250000,
+      "predicted": 792256
+    },
+    {
+      "actual": 95000,
+      "predicted": 163968
+    },
+    {
+      "actual": 375000,
+      "predicted": 434296
+    },
+    {
+      "actual": 225000,
+      "predicted": 339842
+    },
+    {
+      "actual": 75000,
+      "predicted": 176170
+    },
+    {
+      "actual": 480000,
+      "predicted": 440497
+    },
+    {
+      "actual": 200000,
+      "predicted": 299840
+    },
+    {
+      "actual": 250000,
+      "predicted": 190656
+    },
+    {
+      "actual": 800000,
+      "predicted": 856445
+    },
+    {
+      "actual": 145000,
+      "predicted": 200341
+    },
+    {
+      "actual": 1100000,
+      "predicted": 853261
+    },
+    {
+      "actual": 760000,
+      "predicted": 704361
+    },
+    {
+      "actual": 350000,
+      "predicted": 335601
+    },
+    {
+      "actual": 1975000,
+      "predicted": 1867513
+    },
+    {
+      "actual": 1200000,
+      "predicted": 820524
+    },
+    {
+      "actual": 75000,
+      "predicted": 143069
+    },
+    {
+      "actual": 229999,
+      "predicted": 231986
+    },
+    {
+      "actual": 500000,
+      "predicted": 564044
+    },
+    {
+      "actual": 440000,
+      "predicted": 393406
+    },
+    {
+      "actual": 380000,
+      "predicted": 589909
+    },
+    {
+      "actual": 475000,
+      "predicted": 488924
+    },
+    {
+      "actual": 199000,
+      "predicted": 154396
+    },
+    {
+      "actual": 1000000,
+      "predicted": 464861
+    },
+    {
+      "actual": 80000,
+      "predicted": 149323
+    },
+    {
+      "actual": 360000,
+      "predicted": 504517
+    },
+    {
+      "actual": 150000,
+      "predicted": 162611
+    },
+    {
+      "actual": 85000,
+      "predicted": 131342
+    },
+    {
+      "actual": 1000000,
+      "predicted": 638088
+    },
+    {
+      "actual": 470000,
+      "predicted": 564463
+    },
+    {
+      "actual": 150000,
+      "predicted": 246962
+    },
+    {
+      "actual": 2800000,
+      "predicted": 1991128
+    },
+    {
+      "actual": 240000,
+      "predicted": 344970
+    },
+    {
+      "actual": 400000,
+      "predicted": 233504
+    },
+    {
+      "actual": 270000,
+      "predicted": 441408
+    },
+    {
+      "actual": 700000,
+      "predicted": 839293
+    },
+    {
+      "actual": 450000,
+      "predicted": 485452
+    },
+    {
+      "actual": 600000,
+      "predicted": 681980
+    },
+    {
+      "actual": 95000,
+      "predicted": 87247
+    },
+    {
+      "actual": 120000,
+      "predicted": 143069
+    },
+    {
+      "actual": 190000,
+      "predicted": 158410
+    },
+    {
+      "actual": 600000,
+      "predicted": 445487
+    },
+    {
+      "actual": 600000,
+      "predicted": 669795
+    },
+    {
+      "actual": 399000,
+      "predicted": 465431
+    },
+    {
+      "actual": 250000,
+      "predicted": 309711
+    },
+    {
+      "actual": 900000,
+      "predicted": 464186
+    },
+    {
+      "actual": 350000,
+      "predicted": 478126
+    },
+    {
+      "actual": 700000,
+      "predicted": 498366
+    },
+    {
+      "actual": 665000,
+      "predicted": 539872
+    },
+    {
+      "actual": 150000,
+      "predicted": 179324
+    },
+    {
+      "actual": 1200000,
+      "predicted": 763727
+    },
+    {
+      "actual": 550000,
+      "predicted": 447305
+    },
+    {
+      "actual": 120000,
+      "predicted": 216637
+    },
+    {
+      "actual": 150000,
+      "predicted": 149283
+    },
+    {
+      "actual": 575000,
+      "predicted": 530547
+    },
+    {
+      "actual": 750000,
+      "predicted": 458441
+    },
+    {
+      "actual": 490000,
+      "predicted": 648858
+    },
+    {
+      "actual": 180000,
+      "predicted": 162618
+    },
+    {
+      "actual": 375000,
+      "predicted": 287127
+    },
+    {
+      "actual": 535000,
+      "predicted": 442631
+    },
+    {
+      "actual": 495000,
+      "predicted": 377583
+    },
+    {
+      "actual": 701000,
+      "predicted": 652804
+    },
+    {
+      "actual": 225000,
+      "predicted": 308889
+    },
+    {
+      "actual": 110000,
+      "predicted": 157573
+    },
+    {
+      "actual": 370000,
+      "predicted": 295925
+    },
+    {
+      "actual": 930000,
+      "predicted": 744894
+    },
+    {
+      "actual": 210000,
+      "predicted": 175971
+    },
+    {
+      "actual": 55000,
+      "predicted": 124066
+    },
+    {
+      "actual": 70000,
+      "predicted": 96147
+    },
+    {
+      "actual": 260000,
+      "predicted": 351768
+    },
+    {
+      "actual": 1700000,
+      "predicted": 894494
+    },
+    {
+      "actual": 450000,
+      "predicted": 346972
+    },
+    {
+      "actual": 160000,
+      "predicted": 222031
+    },
+    {
+      "actual": 70000,
+      "predicted": 105561
+    },
+    {
+      "actual": 1000000,
+      "predicted": 414220
+    },
+    {
+      "actual": 250000,
+      "predicted": 457289
+    },
+    {
+      "actual": 1650000,
+      "predicted": 709422
+    },
+    {
+      "actual": 200000,
+      "predicted": 350762
+    },
+    {
+      "actual": 936999,
+      "predicted": 398317
+    },
+    {
+      "actual": 550000,
+      "predicted": 519926
+    },
+    {
+      "actual": 105000,
+      "predicted": 135276
+    },
+    {
+      "actual": 1250000,
+      "predicted": 787879
+    },
+    {
+      "actual": 390000,
+      "predicted": 453770
+    },
+    {
+      "actual": 425000,
+      "predicted": 372341
+    },
+    {
+      "actual": 650000,
+      "predicted": 734417
+    },
+    {
+      "actual": 750000,
+      "predicted": 840935
+    },
+    {
+      "actual": 290000,
+      "predicted": 651858
+    },
+    {
+      "actual": 70000,
+      "predicted": 161411
+    },
+    {
+      "actual": 380000,
+      "predicted": 396693
+    },
+    {
+      "actual": 180000,
+      "predicted": 225079
+    },
+    {
+      "actual": 550000,
+      "predicted": 450375
+    },
+    {
+      "actual": 239000,
+      "predicted": 324837
+    },
+    {
+      "actual": 390000,
+      "predicted": 649506
+    },
+    {
+      "actual": 300000,
+      "predicted": 547404
+    },
+    {
+      "actual": 670000,
+      "predicted": 547417
+    },
+    {
+      "actual": 425000,
+      "predicted": 591438
+    },
+    {
+      "actual": 650000,
+      "predicted": 833279
+    },
+    {
+      "actual": 400000,
+      "predicted": 409518
+    },
+    {
+      "actual": 135000,
+      "predicted": 195701
+    },
+    {
+      "actual": 210000,
+      "predicted": 509010
+    },
+    {
+      "actual": 250000,
+      "predicted": 187434
+    },
+    {
+      "actual": 700000,
+      "predicted": 282443
+    },
+    {
+      "actual": 1470000,
+      "predicted": 1624346
+    },
+    {
+      "actual": 155000,
+      "predicted": 208117
+    },
+    {
+      "actual": 400000,
+      "predicted": 456803
+    },
+    {
+      "actual": 295000,
+      "predicted": 210699
+    },
+    {
+      "actual": 315000,
+      "predicted": 324149
+    },
+    {
+      "actual": 600000,
+      "predicted": 382599
+    },
+    {
+      "actual": 596000,
+      "predicted": 599310
+    },
+    {
+      "actual": 509999,
+      "predicted": 407950
+    },
+    {
+      "actual": 130000,
+      "predicted": 263243
+    },
+    {
+      "actual": 450000,
+      "predicted": 307092
+    },
+    {
+      "actual": 1400000,
+      "predicted": 1027647
+    },
+    {
+      "actual": 150000,
+      "predicted": 158074
+    }
+  ]
+}

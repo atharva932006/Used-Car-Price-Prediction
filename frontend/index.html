@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en-IN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AutoValue</title>
+<link rel="preload" href="fonts/Anton.woff" as="font" type="font/woff" crossorigin>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<a class="skip" href="#value">Skip to valuation</a>
+
+<header class="nav" id="nav">
+  <a class="mark" href="#top" aria-label="AutoValue, back to top"><svg viewBox="0 0 34 24" aria-hidden="true"><path d="M0 24 12 0h8L8 24zM17 24 29 0h5v24h-7V14l-4 10z"/></svg>AUTOVALUE</a>
+  <button class="burger" id="burger" aria-expanded="false" aria-controls="menu"><span></span><span></span><b>Menu</b></button>
+  <nav id="menu" aria-label="Main">
+    <a href="#explore">EXPLORE</a><a href="#value">VALUE YOUR CAR</a><a href="#market">MARKET INSIGHTS</a><a href="#about">ABOUT</a>
+  </nav>
+</header>
+
+<main>
+<section class="hero" id="top" aria-labelledby="h-hero">
+  <div class="hero-car" id="heroCar" aria-hidden="true">
+    <picture><source media="(max-width:760px),(max-aspect-ratio:1/1)" srcset="img/hero_m.webp"><img class="on" src="img/hero_on.webp" alt="" width="2400" height="1350"></picture>
+    <img class="off" src="img/hero_off.webp" alt="" width="2400" height="1350">
+  </div>
+  <p class="slate">INTELLIGENT VEHICLE VALUATION / INDIA</p>
+  <h1 id="h-hero"><span>WHAT IS YOUR</span><span>CAR REALLY</span><span>WORTH?</span></h1>
+  <div class="hero-foot">
+    <a class="cta" href="#value">DISCOVER YOUR CAR VALUE <i aria-hidden="true">→</i></a>
+    <p id="heroFact"></p>
+  </div>
+</section>
+
+<section class="explore" id="explore" aria-labelledby="h-explore">
+  <div class="head"><h2 id="h-explore">THE CARS INDIA<br>IS RESELLING</h2>
+  <p>The most listed cars in our data, with their middle asking price across all ages. Pick one to start its valuation.</p></div>
+  <ol class="toplist" id="topCars"></ol>
+</section>
+
+<section class="value" id="value" aria-labelledby="h-value">
+  <div class="stage">
+    <div class="stage-in">
+      <div class="lights" id="lights" aria-hidden="true">
+        <img src="img/l0.webp" alt="" class="lit"><img src="img/l1.webp" alt=""><img src="img/l2.webp" alt=""><img src="img/l3.webp" alt=""><img src="img/l4.webp" alt="">
+      </div>
+      <div class="plate">
+        <p class="plate-name" id="plateName" aria-live="polite">YOUR CAR</p>
+        <dl id="plateSpecs"></dl>
+      </div>
+      <p class="stage-note" id="stageNote"></p>
+    </div>
+  </div>
+  <form id="form" novalidate>
+    <h2 id="h-value">VALUE<br>YOUR CAR</h2>
+    <fieldset class="step"><legend><b>01</b> / IDENTIFY YOUR CAR</legend>
+      <div class="field" data-field="brand"><span class="label" id="l-brand">Brand</span><div class="words" id="brands" role="radiogroup" aria-labelledby="l-brand"></div><p class="err" id="e-brand"></p></div>
+      <div class="field" data-field="model"><span class="label" id="l-model">Model</span><div class="words small" id="models" role="radiogroup" aria-labelledby="l-model"><p class="hint">Choose a brand first.</p></div><p class="err" id="e-model"></p></div>
+    </fieldset>
+    <fieldset class="step"><legend><b>02</b> / VEHICLE DETAILS</legend>
+      <div class="field" data-field="year"><label class="label" for="year">Year of manufacture</label><div class="dial"><output id="yearOut" for="year">2020</output><input type="range" id="year" min="2008" max="2026" value="2020" step="1"></div><p class="hint" id="yearHint">Choose a model to see its years.</p><p class="err" id="e-year"></p></div>
+      <div class="pair">
+        <div class="field" data-field="fuel"><span class="label" id="l-fuel">Fuel</span><div class="seg" id="fuels" role="radiogroup" aria-labelledby="l-fuel"></div><p class="err" id="e-fuel"></p></div>
+        <div class="field" data-field="gear"><span class="label" id="l-gear">Gearbox</span><div class="seg" id="gears" role="radiogroup" aria-labelledby="l-gear"></div><p class="err" id="e-gear"></p></div>
+      </div>
+    </fieldset>
+    <fieldset class="step"><legend><b>03</b> / OWNERSHIP &amp; CONDITION</legend>
+      <div class="field" data-field="km"><label class="label" for="km">Kilometres driven</label><div class="dial"><span class="kmwrap"><input type="text" inputmode="numeric" id="km" value="50,000" autocomplete="off" aria-describedby="kmHint"><em>km</em></span><input type="range" id="kmRange" min="0" max="200000" step="1000" value="50000" aria-label="Kilometres driven, slider"></div><p class="hint" id="kmHint">Type an exact reading, or drag.</p><p class="err" id="e-km"></p></div>
+      <div class="field" data-field="owners"><span class="label" id="l-owners">Which owner are you?</span><div class="seg" id="owners" role="radiogroup" aria-labelledby="l-owners"></div><p class="err" id="e-owners"></p></div>
+      <p class="hint wide">Listings don’t record dents, service history or accidents, so the estimate can’t see them. Expect less for a car that needs work.</p>
+    </fieldset>
+    <button class="cta big" id="go" type="submit"><span>PREDICT MY CAR VALUE</span></button>
+    <p class="err" id="e-form" role="alert"></p>
+  </form>
+</section>
+
+<section class="result" id="result" aria-labelledby="h-result" tabindex="-1" hidden></section>
+
+<section class="market" id="market" aria-labelledby="h-market">
+  <div class="market-top"><img src="img/side.webp" alt="" loading="lazy" width="2400" height="900" data-drift><h2 id="h-market">MARKET<br>INSIGHTS</h2><p id="marketIntro"></p></div>
+  <nav class="jump" aria-label="Market sections"><a href="#m-overview">MARKET OVERVIEW</a><a href="#m-brand">BRAND VALUE INDEX</a><a href="#m-age">AGE VS RESALE VALUE</a><a href="#m-km">MILEAGE IMPACT</a><a href="#m-fuel">FUEL TYPE ANALYSIS</a><a href="#m-gear">TRANSMISSION TRENDS</a></nav>
+  <article class="story" id="m-overview"></article>
+  <article class="story flip" id="m-brand"></article>
+  <article class="story" id="m-age"></article>
+  <article class="story flip" id="m-km"></article>
+  <article class="story" id="m-fuel"></article>
+  <article class="story flip" id="m-gear"></article>
+</section>
+
+<section class="about" id="about" aria-labelledby="h-about">
+  <div class="head"><h2 id="h-about">THREE MODELS.<br>ONE GOT THE JOB.</h2><p id="aboutIntro"></p></div>
+  <div id="models-table"></div>
+  <div class="drivers"><img src="img/top.webp" alt="" loading="lazy" width="1700" height="1000"><div id="drivers"></div></div>
+  <div class="story" id="accuracy"></div>
+  <div class="honest" id="honest"></div>
+</section>
+</main>
+
+<footer class="foot">
+  <img src="img/rear.webp" alt="" loading="lazy" width="2400" height="1100">
+  <p class="foot-big">AUTOVALUE.<br>KNOW WHAT YOU DRIVE.<br>KNOW WHAT IT’S WORTH.</p>
+  <div class="foot-grid">
+    <nav aria-label="Footer"><a href="#explore">Explore</a><a href="#value">Value your car</a><a href="#market">Market insights</a><a href="#about">About</a></nav>
+    <p>Used Car Price Prediction System Using Machine Learning, Case Study No. 191. An academic project, not a dealer or a broker.<br><a href="https://github.com/atharva932006/Used-Car-Price-Prediction" target="_blank" rel="noopener">Source code on GitHub</a></p>
+    <p>The car is a studio render of “Car Concept” by Unity Fan, Darmstadt Graphics Group and Eric Chadwick, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, repainted with logos removed. It isn’t a car you can buy.</p>
+  </div>
+</footer>
+<div class="tip" id="tip" role="status"></div>
+<script src="charts.js"></script><script src="app.js"></script>
+</body></html>

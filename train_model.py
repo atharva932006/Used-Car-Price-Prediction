@@ -1,338 +1,266 @@
-"""
-Training and evaluation pipeline for AutoValue — Used Car Price Estimator
-(Case Study No. 191: Used Car Price Prediction System Using Machine Learning).
+"""AutoValue 3.0 training pipeline.
 
-Loads the curated CarDekho dataset, cleans duplicates and extreme outliers,
-splits into reproducible train/test sets without data leakage, builds
-scikit-learn preprocessing + regression pipelines (Linear Regression,
-Decision Tree Regressor, Random Forest Regressor), compares them on MAE,
-RMSE, and R², computes feature importances, and saves the best pipeline
-and measured metrics for the Streamlit application.
-"""
+Trains Linear Regression, Decision Tree and Random Forest on 2025-26 Indian used-car
+listings, picks the winner by 5-fold cross-validation on the training split only, then
+scores all three once on an untouched 20% test split.
 
+Writes:
+    models/best_model.pkl      preprocessing + winning regressor (Joblib)
+    models/model_metrics.json  measured metrics, price-range calibration, form schema
+    models/market.json         chart data computed from the same cleaned listings
+
+The original 2020 pipeline is preserved in legacy/ and still runs.
+"""
 from __future__ import annotations
 
 import json
-import time
 from pathlib import Path
 from typing import Any
 
 import joblib
 import numpy as np
 import pandas as pd
-from sklearn.compose import ColumnTransformer
+import sklearn
+from sklearn.compose import ColumnTransformer, TransformedTargetRegressor
 from sklearn.ensemble import RandomForestRegressor
 from sklearn.inspection import permutation_importance
 from sklearn.linear_model import LinearRegression
 from sklearn.metrics import mean_absolute_error, r2_score, root_mean_squared_error
-from sklearn.model_selection import GridSearchCV, train_test_split
+from sklearn.model_selection import GridSearchCV, KFold, cross_val_predict, train_test_split
 from sklearn.pipeline import Pipeline
-from sklearn.preprocessing import OneHotEncoder, StandardScaler
+from sklearn.preprocessing import OneHotEncoder, StandardScaler, TargetEncoder
 from sklearn.tree import DecisionTreeRegressor
 
-RANDOM_STATE = 42
-TEST_SIZE = 0.20
-
+SEED = 42
 BASE_DIR = Path(__file__).resolve().parent
-DATA_PATH = BASE_DIR / "data" / "used_cars.csv"
+DATA_PATH = BASE_DIR / "data" / "modern" / "used_cars_2025_2026.csv"
 MODELS_DIR = BASE_DIR / "models"
-BEST_MODEL_PATH = MODELS_DIR / "best_model.pkl"
+MODEL_PATH = MODELS_DIR / "best_model.pkl"
 METRICS_PATH = MODELS_DIR / "model_metrics.json"
+MARKET_PATH = MODELS_DIR / "market.json"
 
-FEATURE_COLUMNS = ["brand", "year", "km_driven", "fuel", "transmission", "owner"]
-CATEGORICAL_COLUMNS = ["brand", "fuel", "transmission", "owner"]
-NUMERICAL_COLUMNS = ["year", "km_driven"]
-TARGET_COLUMN = "selling_price"
+NUMERIC = ["age", "km_driven", "previous_owners"]
+LOW_CARD = ["fuel", "transmission"]
+HIGH_CARD = ["brand", "car"]
+FEATURES = NUMERIC + LOW_CARD + HIGH_CARD
+TARGET = "selling_price"
+MIN_LISTINGS_FOR_FORM = 20
+
+# Same car, spelled differently by different platforms.
+MODEL_ALIASES = {
+    "Kuv100": "KUV 100", "TUV300": "TUV 300", "GLA Class": "GLA", "Amaze 2nd Gen": "Amaze",
+    "Figo Aspire": "Aspire", "Urban cruiser": "Urban Cruiser", "FRONX": "Fronx", "KWID": "Kwid",
+    "EON": "Eon", "RediGO": "Redi-GO", "Ecosport": "EcoSport",
+}
 
 
-def load_and_clean_data(data_path: Path = DATA_PATH) -> tuple[pd.DataFrame, dict[str, int]]:
-    """Load dataset and remove missing values, exact duplicates, and invalid/extreme outliers."""
-    if not data_path.exists():
-        raise FileNotFoundError(f"Dataset not found at {data_path}")
+def load_and_clean(path: Path = DATA_PATH) -> tuple[pd.DataFrame, dict[str, int]]:
+    """Load listings, drop repeats of the same physical car, and remove impossible rows."""
+    raw = pd.read_csv(path)
+    df = raw.dropna(subset=["brand", "model", "year", "km_driven", "fuel", "transmission", TARGET]).copy()
+    missing = len(raw) - len(df)
+    df["model"] = df["model"].replace(MODEL_ALIASES)
+    df["age"] = df["listing_year"] - df["year"]
 
-    df_raw = pd.read_csv(data_path)
-    raw_rows = int(len(df_raw))
+    # A car relisted on another platform or in a later snapshot must not land in both
+    # the training and test split, so keep only its newest listing.
+    before = len(df)
+    df = df.sort_values(["listing_year", "source"], ascending=False, kind="stable").drop_duplicates(
+        ["brand", "model", "year", "km_driven", "fuel", "transmission"]
+    )
+    repeats = before - len(df)
 
-    required_cols = set(FEATURE_COLUMNS + [TARGET_COLUMN])
-    missing_cols = required_cols - set(df_raw.columns)
-    if missing_cols:
-        raise ValueError(f"Dataset missing required columns: {sorted(missing_cols)}")
-
-    # Drop rows with missing values in required modeling columns
-    df = df_raw.dropna(subset=FEATURE_COLUMNS + [TARGET_COLUMN]).copy()
-    missing_dropped = raw_rows - int(len(df))
-
-    # Strip whitespace on string columns for consistency
-    for col in CATEGORICAL_COLUMNS:
-        df[col] = df[col].astype(str).str.strip()
-
-    # Remove exact duplicates
-    before_dedup = int(len(df))
-    df = df.drop_duplicates().reset_index(drop=True)
-    duplicates_removed = before_dedup - int(len(df))
-
-    # Filter invalid / extreme outlier records (prices outside INR 30k-35L or unrealistic odometer)
-    before_outlier = int(len(df))
+    before = len(df)
     df = df[
-        (df[TARGET_COLUMN] >= 30_000)
-        & (df[TARGET_COLUMN] <= 3_500_000)
-        & (df["km_driven"] >= 500)
-        & (df["km_driven"] <= 350_000)
-        & (df["year"] >= 1990)
-        & (df["year"] <= 2025)
+        df[TARGET].between(50_000, 10_000_000)
+        & df["km_driven"].between(100, 400_000)
+        & (df["age"] >= 0)
     ].reset_index(drop=True)
-    outliers_removed = before_outlier - int(len(df))
-
-    cleaning_stats = {
-        "raw_rows": raw_rows,
-        "missing_dropped": missing_dropped,
-        "duplicates_removed": duplicates_removed,
-        "outliers_removed": outliers_removed,
-        "cleaned_rows": int(len(df)),
+    df["car"] = df["brand"] + " " + df["model"]
+    return df, {
+        "raw_rows": len(raw), "missing_dropped": missing, "repeat_listings_removed": repeats,
+        "out_of_range_removed": before - len(df), "cleaned_rows": len(df),
     }
-    return df, cleaning_stats
 
 
-def build_preprocessor() -> ColumnTransformer:
-    """Create a leak-free ColumnTransformer for numerical scaling and one-hot encoding."""
-    return ColumnTransformer(
-        transformers=[
-            ("num", StandardScaler(), NUMERICAL_COLUMNS),
-            (
-                "cat",
-                OneHotEncoder(
-                    handle_unknown="infrequent_if_exist",
-                    min_frequency=5,
-                    sparse_output=False,
-                ),
-                CATEGORICAL_COLUMNS,
-            ),
-        ],
-        remainder="drop",
+def linear_features() -> ColumnTransformer:
+    return ColumnTransformer([
+        ("num", StandardScaler(), NUMERIC),
+        ("cat", OneHotEncoder(handle_unknown="infrequent_if_exist", min_frequency=10), LOW_CARD + HIGH_CARD),
+    ])
+
+
+def tree_features() -> ColumnTransformer:
+    # TargetEncoder cross-fits internally, so a row never sees its own price.
+    folds = KFold(5, shuffle=True, random_state=SEED)
+    return ColumnTransformer([
+        ("num", "passthrough", NUMERIC),
+        ("low", OneHotEncoder(categories=[["CNG", "Diesel", "Electric", "Petrol"], ["Automatic", "Manual"]],
+                              handle_unknown="ignore", sparse_output=False), LOW_CARD),
+        ("high", TargetEncoder(target_type="continuous", cv=folds), HIGH_CARD),
+    ])
+
+
+# Forcing price to fall with age/km/owners (monotonic_cst) was tested and rejected: cross-validated
+# MAE rose from about 1.27 lakh to 1.42 lakh. Small what-if changes can therefore wobble.
+
+def log_price(features: ColumnTransformer, regressor: Any) -> TransformedTargetRegressor:
+    """Learn log(price) so a 10% miss costs the same on a 2 lakh and a 20 lakh car."""
+    return TransformedTargetRegressor(
+        Pipeline([("features", features), ("regressor", regressor)]), func=np.log, inverse_func=np.exp
     )
 
 
-def evaluate_predictions(y_true: pd.Series, y_pred: np.ndarray) -> dict[str, float]:
-    """Compute MAE, RMSE, and R² on the evaluation split."""
-    return {
-        "mae": round(float(mean_absolute_error(y_true, y_pred)), 2),
-        "rmse": round(float(root_mean_squared_error(y_true, y_pred)), 2),
-        "r2": round(float(r2_score(y_true, y_pred)), 4),
-    }
-
-
-def extract_encoded_importances(pipeline: Pipeline, top_n: int = 15) -> list[dict[str, Any]]:
-    """Extract top feature importances from a fitted tree-based pipeline."""
-    preprocessor: ColumnTransformer = pipeline.named_steps["preprocessor"]
-    regressor = pipeline.named_steps["regressor"]
-    if not hasattr(regressor, "feature_importances_"):
-        return []
-
-    feature_names = preprocessor.get_feature_names_out()
-    importances = regressor.feature_importances_
-    cleaned_names = [
-        name.replace("num__", "").replace("cat__", "") for name in feature_names
-    ]
-
-    pairs = sorted(
-        zip(cleaned_names, importances),
-        key=lambda item: item[1],
-        reverse=True,
-    )[:top_n]
+def candidates() -> list[tuple[str, Any, dict[str, list[Any]]]]:
+    p = "regressor__regressor__"
     return [
-        {"feature": fname, "importance": round(float(imp), 4)}
-        for fname, imp in pairs
+        ("Linear Regression", log_price(linear_features(), LinearRegression()), {}),
+        ("Decision Tree",
+         log_price(tree_features(), DecisionTreeRegressor(random_state=SEED)),
+         {p + "min_samples_leaf": [5, 10, 20], p + "max_depth": [10, 14, None]}),
+        ("Random Forest",
+         log_price(tree_features(), RandomForestRegressor(
+             n_estimators=120, random_state=SEED, n_jobs=-1)),
+         {p + "min_samples_leaf": [3, 5], p + "max_features": [0.6, 0.8]}),
     ]
 
 
-def train_and_evaluate() -> dict[str, Any]:
-    """Run full training, hyperparameter tuning, evaluation, and artifact export."""
-    MODELS_DIR.mkdir(parents=True, exist_ok=True)
-    df, cleaning_stats = load_and_clean_data(DATA_PATH)
-
-    X = df[FEATURE_COLUMNS]
-    y = df[TARGET_COLUMN]
-
-    X_train, X_test, y_train, y_test = train_test_split(
-        X, y, test_size=TEST_SIZE, random_state=RANDOM_STATE
-    )
-
-    models_config: list[tuple[str, Any, dict[str, list[Any]] | None]] = [
-        ("Linear Regression", LinearRegression(), None),
-        (
-            "Decision Tree Regressor",
-            DecisionTreeRegressor(random_state=RANDOM_STATE),
-            {
-                "regressor__max_depth": [5, 7, 9, 12, None],
-                "regressor__min_samples_split": [2, 5, 10],
-                "regressor__min_samples_leaf": [2, 4, 6],
-            },
-        ),
-        (
-            "Random Forest Regressor",
-            RandomForestRegressor(random_state=RANDOM_STATE),
-            {
-                "regressor__n_estimators": [200, 300],
-                "regressor__max_depth": [10, 14, 18, None],
-                "regressor__min_samples_split": [2, 5],
-                "regressor__min_samples_leaf": [1, 2, 4],
-            },
-        ),
-    ]
-
-    trained_pipelines: dict[str, Pipeline] = {}
-    results: list[dict[str, Any]] = []
-
-    for model_name, estimator, param_grid in models_config:
-        start_time = time.perf_counter()
-        base_pipeline = Pipeline(
-            steps=[
-                ("preprocessor", build_preprocessor()),
-                ("regressor", estimator),
-            ]
-        )
-
-        if param_grid:
-            search = GridSearchCV(
-                estimator=base_pipeline,
-                param_grid=param_grid,
-                cv=5,
-                scoring="r2",
-                n_jobs=-1,
-            )
-            search.fit(X_train, y_train)
-            fitted_pipeline = search.best_estimator_
-            best_params = {
-                k.replace("regressor__", ""): v for k, v in search.best_params_.items()
-            }
-            cv_r2 = round(float(search.best_score_), 4)
-        else:
-            base_pipeline.fit(X_train, y_train)
-            fitted_pipeline = base_pipeline
-            best_params = {}
-            cv_r2 = None
-
-        elapsed = round(time.perf_counter() - start_time, 3)
-        y_pred = fitted_pipeline.predict(X_test)
-        metrics = evaluate_predictions(y_test, y_pred)
-
-        trained_pipelines[model_name] = fitted_pipeline
-        results.append(
-            {
-                "model": model_name,
-                "mae": metrics["mae"],
-                "rmse": metrics["rmse"],
-                "r2": metrics["r2"],
-                "cv_r2": cv_r2,
-                "best_params": best_params,
-                "train_time_sec": elapsed,
-            }
-        )
-
-    # Select best model strictly by highest test R² (tie-break by lowest RMSE)
-    best_entry = max(results, key=lambda item: (item["r2"], -item["rmse"]))
-    best_model_name = best_entry["model"]
-    best_pipeline = trained_pipelines[best_model_name]
-
-    # Save best complete preprocessing + model pipeline
-    joblib.dump(best_pipeline, BEST_MODEL_PATH)
-
-    # Compute permutation importance across the 6 raw input features on held-out test set
-    perm = permutation_importance(
-        best_pipeline,
-        X_test,
-        y_test,
-        n_repeats=15,
-        random_state=RANDOM_STATE,
-        scoring="r2",
-        n_jobs=-1,
-    )
-    perm_importances = sorted(
-        [
-            {
-                "feature": col,
-                "importance_mean": round(float(mean), 4),
-                "importance_std": round(float(std), 4),
-            }
-            for col, mean, std in zip(
-                FEATURE_COLUMNS, perm.importances_mean, perm.importances_std
-            )
-        ],
-        key=lambda item: item["importance_mean"],
-        reverse=True,
-    )
-
-    encoded_importances = extract_encoded_importances(best_pipeline, top_n=15)
-
-    # Actual vs Predicted test records for diagnostics in app/reporting
-    best_test_preds = best_pipeline.predict(X_test)
-    actual_vs_pred = [
-        {"actual": int(a), "predicted": int(round(p))}
-        for a, p in zip(y_test.tolist(), best_test_preds.tolist())
-    ]
-
-    # Collect valid category values and dataset summary statistics
-    brand_counts = df["brand"].value_counts().to_dict()
-    schema_metadata = {
-        "features": FEATURE_COLUMNS,
-        "target": TARGET_COLUMN,
-        "brands": sorted(df["brand"].unique().tolist()),
-        "fuels": sorted(df["fuel"].unique().tolist()),
-        "transmissions": sorted(df["transmission"].unique().tolist()),
-        "owners": sorted(df["owner"].unique().tolist()),
-        "year_min": int(df["year"].min()),
-        "year_max": int(df["year"].max()),
-        "km_min": int(df["km_driven"].min()),
-        "km_max": int(df["km_driven"].max()),
-        "brand_counts": {k: int(v) for k, v in brand_counts.items()},
+def score(y: pd.Series, pred: np.ndarray) -> dict[str, float]:
+    ape = np.abs(pred - y) / y
+    return {
+        "mae": round(float(mean_absolute_error(y, pred))),
+        "rmse": round(float(root_mean_squared_error(y, pred))),
+        "r2": round(float(r2_score(y, pred)), 4),
+        "median_pct_error": round(float(np.median(ape)) * 100, 1),
     }
 
-    dataset_summary = {
-        **cleaning_stats,
-        "train_rows": int(len(X_train)),
-        "test_rows": int(len(X_test)),
-        "price_min": int(df[TARGET_COLUMN].min()),
-        "price_max": int(df[TARGET_COLUMN].max()),
-        "price_median": int(df[TARGET_COLUMN].median()),
-        "price_mean": round(float(df[TARGET_COLUMN].mean()), 2),
-        "currency": "INR",
-        "source": (
-            "CarDekho Used Cars Public Dataset (980-record reproducible sample, "
-            "random_state=42)"
-        ),
+
+def calibrate_ranges(y: pd.Series, oof: np.ndarray) -> dict[str, list[float]]:
+    """80% range: 10th-90th percentile of actual/predicted, measured out-of-fold per price band."""
+    edges = np.quantile(oof, [0.2, 0.4, 0.6, 0.8])
+    band = np.digitize(oof, edges)
+    ratio = (y.to_numpy() / oof)
+    lo = [round(float(np.quantile(ratio[band == b], 0.10)), 4) for b in range(5)]
+    hi = [round(float(np.quantile(ratio[band == b], 0.90)), 4) for b in range(5)]
+    return {"edges": [round(float(e)) for e in edges], "low": lo, "high": hi}
+
+
+def price_range(pred: np.ndarray, cal: dict[str, list[float]]) -> tuple[np.ndarray, np.ndarray]:
+    band = np.digitize(pred, cal["edges"])
+    return pred * np.array(cal["low"])[band], pred * np.array(cal["high"])[band]
+
+
+def form_schema(df: pd.DataFrame) -> dict[str, Any]:
+    """Options offered in the form: only combinations that really occur in the listings."""
+    brands: dict[str, Any] = {}
+    for (brand, model), g in df.groupby(["brand", "model"]):
+        if len(g) < MIN_LISTINGS_FOR_FORM:
+            continue
+        keep = lambda col: [k for k, n in g[col].value_counts().items() if n >= 3]
+        brands.setdefault(brand, {})[model] = {
+            "n": len(g), "years": [int(g["year"].min()), int(g["year"].max())],
+            "fuels": keep("fuel"), "gears": keep("transmission"), "median": int(g[TARGET].median()),
+        }
+    return brands
+
+
+def q(s: pd.Series) -> dict[str, int]:
+    return {"n": len(s), "p25": int(s.quantile(.25)), "median": int(s.median()), "p75": int(s.quantile(.75))}
+
+
+def market_data(df: pd.DataFrame) -> dict[str, Any]:
+    """Every number behind the Market Insights charts."""
+    mid = df[df["age"].between(3, 7)]
+    base = mid[TARGET].median()
+    brand = [{"brand": b, "index": round(float(g[TARGET].median() / base * 100)), **q(g[TARGET])}
+             for b, g in mid.groupby("brand") if len(g) >= 60]
+    top = df["brand"].value_counts().head(10).index.tolist()
+    age = {name: [{"age": int(a), **q(g[TARGET])} for a, g in d[d["age"] <= 15].groupby("age") if len(g) >= 15]
+           for name, d in [("All brands", df)] + [(b, df[df["brand"] == b]) for b in top]}
+    bands = [0, 20_000, 40_000, 60_000, 80_000, 100_000, 150_000, 400_001]
+    labels = ["0–20k", "20–40k", "40–60k", "60–80k", "80k–1L", "1–1.5L", "1.5L+"]
+    km = {}
+    for name, d in [("All ages", df), ("2–4 years old", df[df["age"].between(2, 4)]),
+                    ("5–7 years old", df[df["age"].between(5, 7)]), ("8–10 years old", df[df["age"].between(8, 10)])]:
+        cut = pd.cut(d["km_driven"], bands, labels=labels, right=False)
+        km[name] = [{"band": l, **q(d.loc[cut == l, TARGET])} for l in labels if (cut == l).sum() >= 15]
+    fuel = [{"fuel": f, "share": round(len(g) / len(df) * 100, 1), "median_age": int(g["age"].median()),
+             "median_km": int(g["km_driven"].median()), **q(g[TARGET])} for f, g in df.groupby("fuel")]
+    years = df[df["year"].between(2010, 2025)]
+    gears = [{"year": int(y), "n": len(g), "automatic": round(float((g["transmission"] == "Automatic").mean() * 100), 1)}
+             for y, g in years.groupby("year")]
+    gear_price = {t: q(g[TARGET]) for t, g in mid.groupby("transmission")}
+    return {
+        "overview": {
+            "listings": len(df), "brands": int(df["brand"].nunique()), "cars": int(df["car"].nunique()),
+            "median_price": int(df[TARGET].median()), "median_km": int(df["km_driven"].median()),
+            "median_age": int(df["age"].median()), "post_2020": int((df["year"] > 2020).sum()),
+            "by_year": [{"year": int(y), "n": len(g), "median": int(g[TARGET].median())}
+                        for y, g in df[df["year"] >= 2008].groupby("year")],
+            "top_cars": [{"car": c, "n": int(n), "median": int(df.loc[df["car"] == c, TARGET].median())}
+                         for c, n in df["car"].value_counts().head(8).items()],
+        },
+        "brand_index": sorted(brand, key=lambda r: -r["index"]), "brand_index_base": int(base),
+        "age": age, "mileage": km, "fuel": sorted(fuel, key=lambda r: -r["n"]),
+        "transmission": {"by_year": gears, "price_3_to_7_years": gear_price},
     }
 
-    payload: dict[str, Any] = {
-        "project_title": "Used Car Price Prediction System Using Machine Learning",
-        "case_study_no": 191,
-        "app_name": "AutoValue — Used Car Price Estimator",
-        "random_state": RANDOM_STATE,
-        "test_size": TEST_SIZE,
-        "dataset": dataset_summary,
-        "schema": schema_metadata,
-        "model_comparison": results,
-        "best_model": best_entry,
-        "permutation_importance": perm_importances,
-        "encoded_feature_importance": encoded_importances,
-        "test_actual_vs_predicted": actual_vs_pred,
+
+def train_and_evaluate(verbose: bool = True) -> dict[str, Any]:
+    MODELS_DIR.mkdir(exist_ok=True)
+    df, stats = load_and_clean()
+    X, y = df[FEATURES], df[TARGET]
+    X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.2, random_state=SEED)
+    cv = KFold(5, shuffle=True, random_state=SEED)
+
+    rows, fitted = [], {}
+    for name, est, grid in candidates():
+        search = GridSearchCV(est, grid, cv=cv, refit="r2",
+                              scoring={"r2": "r2", "mae": "neg_mean_absolute_error"}, n_jobs=1).fit(X_tr, y_tr)
+        i, res = search.best_index_, search.cv_results_
+        fitted[name] = search.best_estimator_
+        rows.append({
+            "model": name, **score(y_te, search.predict(X_te)),
+            "cv_r2": round(float(res["mean_test_r2"][i]), 4), "cv_r2_std": round(float(res["std_test_r2"][i]), 4),
+            "cv_mae": round(float(-res["mean_test_mae"][i])),
+            "cv_folds_r2": [round(float(res[f"split{k}_test_r2"][i]), 4) for k in range(5)],
+            "best_params": {k.split("__")[-1]: v for k, v in search.best_params_.items()},
+        })
+        if verbose:
+            print(rows[-1], flush=True)
+
+    best = max(rows, key=lambda r: r["cv_r2"])          # chosen without looking at the test split
+    model = fitted[best["model"]]
+    cal = calibrate_ranges(y_tr, cross_val_predict(model, X_tr, y_tr, cv=cv))
+    pred = model.predict(X_te)
+    lo, hi = price_range(pred, cal)
+    coverage = round(float(((y_te >= lo) & (y_te <= hi)).mean() * 100), 1)
+
+    perm = permutation_importance(model, X_te, y_te, n_repeats=5, random_state=SEED, scoring="r2")
+    importance = sorted(({"feature": f, "r2_drop": round(float(m), 4), "std": round(float(s), 4)}
+                         for f, m, s in zip(FEATURES, perm.importances_mean, perm.importances_std)),
+                        key=lambda r: -r["r2_drop"])
+    sample = np.random.default_rng(SEED).choice(len(y_te), 400, replace=False)
+
+    payload = {
+        "version": "3.0", "sklearn_version": sklearn.__version__, "random_state": SEED,
+        "reference_year": int(df["listing_year"].max()),
+        "dataset": {**stats, "train_rows": len(X_tr), "test_rows": len(X_te),
+                    "year_min": int(df["year"].min()), "year_max": int(df["year"].max())},
+        "models": rows, "selected": best["model"], "selection_rule": "highest 5-fold cross-validated R²",
+        "range": {"target_pct": 80, "measured_test_coverage_pct": coverage, **cal},
+        "importance": importance,
+        "test_sample": [[int(a), int(p)] for a, p in zip(y_te.to_numpy()[sample], pred[sample])],
+        "form": form_schema(df),
     }
-
-    with METRICS_PATH.open("w", encoding="utf-8") as f:
-        json.dump(payload, f, indent=2)
-
+    joblib.dump(model, MODEL_PATH, compress=3)
+    METRICS_PATH.write_text(json.dumps(payload, ensure_ascii=False, indent=1), encoding="utf-8")
+    MARKET_PATH.write_text(json.dumps(market_data(df), ensure_ascii=False, indent=1), encoding="utf-8")
     return payload
 
 
 if __name__ == "__main__":
-    summary = train_and_evaluate()
-    print("=== Dataset Summary ===")
-    print(json.dumps(summary["dataset"], indent=2))
-    print("\n=== Model Comparison ===")
-    for row in summary["model_comparison"]:
-        print(
-            f"{row['model']:25s} | MAE: INR {row['mae']:,.0f} | "
-            f"RMSE: INR {row['rmse']:,.0f} | R2: {row['r2']:.4f}"
-        )
-    print(f"\nSelected Best Model: {summary['best_model']['model']}")
-    print(f"Saved pipeline to: {BEST_MODEL_PATH}")
-    print(f"Saved metrics  to: {METRICS_PATH}")
+    out = train_and_evaluate()
+    print("dataset:", out["dataset"])
+    print("selected:", out["selected"], "| range:", out["range"])
+    print("importance:", out["importance"])
