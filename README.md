@@ -1,138 +1,71 @@
-# AutoValue — Used Car Price Estimator
-**Used Car Price Prediction System Using Machine Learning (Case Study No. 191)**
+# AutoValue 3.0
 
-An end-to-end academic machine learning system that predicts Indian used car resale prices (in INR) from vehicle specifications, backed by a leak-free Scikit-learn preprocessing and regression pipeline and an interactive Streamlit web dashboard.
+**Your car. Your value. Your next move.**
 
-- **Live Deployed App:** [https://autovalue-used-car-price-estimator.streamlit.app/](https://autovalue-used-car-price-estimator.streamlit.app/)
-- **GitHub Repository:** [https://github.com/atharva932006/Used-Car-Price-Prediction](https://github.com/atharva932006/Used-Car-Price-Prediction)
+Estimates the asking price of a used car in India. A custom full-screen interface runs inside Streamlit, and every price comes from a scikit-learn pipeline in Python. Case Study No. 191, Used Car Price Prediction System Using Machine Learning.
 
----
+![AutoValue home](screenshots/v3/01_home.png)
 
-## 1. Problem Statement & Objectives
-Estimating the fair resale value of a pre-owned vehicle is challenging due to non-linear depreciation across manufacturing year, odometer mileage, fuel powertrain, transmission type, brand equity, and ownership history. This project builds a reproducible regression pipeline and interactive decision-support web application (**AutoValue**) to:
-1. Clean and explore ~980 real-world Indian used car records across key pricing dimensions.
-2. Train and rigorously benchmark **Linear Regression**, **Decision Tree Regressor**, and **Random Forest Regressor** on identical train/test splits using **MAE**, **RMSE**, and **R²**.
-3. Analyse feature importance to quantify the primary drivers of used car valuation.
-4. Persist the best preprocessing-plus-model pipeline using **Joblib** (`models/best_model.pkl`).
-5. Serve real-time INR valuations, input validation, model metrics, and EDA insights via a modern **Streamlit** dashboard (`app.py`).
+## Run it
 
----
+Needs Python 3.11 or newer.
 
-## 2. Dataset Provenance, Cleaning & Limitations
-- **Source:** Curated 980-record reproducible sample (`random_state=42`) extracted from the publicly available **CarDekho Used Cars Dataset** (`CAR DETAILS FROM CAR DEKHO.csv`, Indian used-car listings in INR). No synthetic records were fabricated.
-- **Schema:**
-  - Input features (6): `brand`, `year` (manufacturing year), `km_driven` (kilometres driven), `fuel`, `transmission`, `owner` (ownership history).
-  - Target: `selling_price` (INR).
-  - Reference column preserved in CSV: `name` (full vehicle listing title, excluded from model inputs to match the 6-feature UI schema).
-- **Data Cleaning Summary (`train_model.py` & Notebook):**
-  - Raw sampled records: **980**
-  - Missing values dropped: **0**
-  - Exact duplicate records removed: **51**
-  - Extreme/invalid outliers removed (`selling_price` outside ₹30,000–₹35,00,000 or `km_driven` outside 500–350,000 km): **7**
-  - Final cleaned modeling dataset: **922 vehicles** (1996–2020; ₹35,000 to ₹28,00,000; Median ₹3,50,000; Mean ₹4,62,076).
-- **Limitations:**
-  - The 6-feature schema omits granular trim/model-line details (e.g., *Maruti Alto* vs *Maruti Vitara Brezza*), engine displacement (cc), accident history, and city/state demand.
-  - Historical listings span 1996–2020 and reflect past Indian market pricing rather than post-2020 inflation.
-  - Ultra-rare brands (< 5 records, e.g., Jaguar, Land Rover, Volvo) are grouped by `OneHotEncoder(min_frequency=5)` and therefore carry wider prediction uncertainty.
-
----
-
-## 3. Preprocessing, EDA & Methodology
-- **Exploratory Data Analysis (`notebooks/EDA_and_Model_Training.ipynb`):**
-  - Selling prices are strongly right-skewed (median ₹3.50L vs mean ₹4.62L).
-  - Newer manufacturing years (`year`), `Automatic` transmission, `Diesel` fuel, and premium brands (`Toyota`, `Audi`, `BMW`) command substantially higher median resale prices.
-  - Higher `km_driven` and multiple prior owners (`Second`/`Third`/`Fourth & Above Owner`) correlate with lower resale valuation.
-- **Leak-Free Pipeline:**
-  - Stratified/reproducible 80/20 split (`737` training / `185` test records, `random_state=42`) performed **before** fitting any scaler or encoder.
-  - `ColumnTransformer`:
-    - Numerical (`year`, `km_driven`): `StandardScaler()`.
-    - Categorical (`brand`, `fuel`, `transmission`, `owner`): `OneHotEncoder(handle_unknown="infrequent_if_exist", min_frequency=5, sparse_output=False)`.
-  - Hyperparameter tuning performed via **5-fold GridSearchCV** exclusively on the 737 training rows.
-
----
-
-## 4. Measured Model Comparison & Selection
-All three models were evaluated on the exact same 185-vehicle held-out test set:
-
-| Algorithm | Best Tuned Hyperparameters | 5-Fold CV R² | Test MAE (INR) | Test RMSE (INR) | Test R² |
-| :--- | :--- | :---: | :---: | :---: | :---: |
-| **Random Forest Regressor** | `n_estimators=200, max_depth=10, min_samples_split=5, min_samples_leaf=1` | **0.6531** | **₹1,42,461** | **₹2,16,536** | **0.7072** |
-| Linear Regression (OLS) | Default | N/A | ₹1,55,184 | ₹2,41,397 | 0.6361 |
-| Decision Tree Regressor | `max_depth=7, min_samples_split=2, min_samples_leaf=6` | 0.5190 | ₹1,65,791 | ₹2,53,290 | 0.5993 |
-
-### Why Random Forest Regressor Was Selected
-- Achieved the **highest Test R² (0.7072)** and **lowest MAE (₹1,42,461)** and **RMSE (₹2,16,536)** across all candidates.
-- Captures non-linear vehicle depreciation and brand × fuel × transmission interactions that Linear Regression misses, while bagging across 200 trees eliminates the overfitting/high variance seen in a single Decision Tree.
-
-### Feature Importance Findings (Permutation Importance on Test Set)
-1. **`year`** (Mean R² drop: `0.4002`) — Dominant depreciation driver.
-2. **`fuel`** (`0.3143`) — Diesel vs Petrol/CNG segment separation.
-3. **`transmission`** (`0.2989`) — Automatic vehicles command a substantial price premium.
-4. **`brand`** (`0.1482`) — Brand tier separation (mass-market vs SUV/luxury).
-5. **`km_driven`** (`0.0709`) — Usage wear adjustment.
-6. **`owner`** (`0.0072`) — Minor secondary depreciation signal once year and mileage are controlled.
-
----
-
-## 5. Project Structure
-```text
-Used-Car-Price-Prediction/
-├── .streamlit/
-│   └── config.toml
-├── app.py
-├── train_model.py
-├── requirements.txt
-├── README.md
-├── REPORT.md
-├── data/
-│   └── used_cars.csv
-├── notebooks/
-│   └── EDA_and_Model_Training.ipynb
-├── models/
-│   ├── best_model.pkl
-│   └── model_metrics.json
-└── screenshots/
+```bash
+pip install -r requirements.txt
+streamlit run app.py
 ```
 
----
+Retrain (about a minute): `python train_model.py`. Test: `python -m unittest discover tests`.
 
-## 6. Installation & Local Execution
+## Results
 
-1. **Clone / open the project folder:**
-   ```bash
-   cd Used-Car-Price-Prediction
-   ```
-2. **Create and activate a virtual environment:**
-   ```bash
-   python3 -m venv .venv
-   source .venv/bin/activate        # macOS / Linux
-   # .venv\Scripts\activate         # Windows PowerShell
-   ```
-3. **Install dependencies:**
-   ```bash
-   pip install -r requirements.txt
-   ```
-4. **Train & evaluate models (regenerates `models/best_model.pkl` & `models/model_metrics.json`):**
-   ```bash
-   python train_model.py
-   ```
-5. **Run the Streamlit application:**
-   ```bash
-   streamlit run app.py
-   ```
-6. **Open the Jupyter Notebook (optional):**
-   ```bash
-   jupyter notebook notebooks/EDA_and_Model_Training.ipynb
-   ```
+33,648 listings after cleaning, split 80/20. The winner is the best 5-fold cross-validated R² on the training split. The test split (6,730 cars) is scored once.
 
----
+| Model | CV R² | Test R² | Test MAE | Test RMSE | Median error |
+|---|---|---|---|---|---|
+| **Random Forest (selected)** | **0.889** | **0.907** | **₹1,22,297** | **₹2,68,385** | **12.0%** |
+| Decision Tree | 0.859 | 0.866 | ₹1,41,683 | ₹3,21,468 | 13.3% |
+| Linear Regression | 0.841 | 0.882 | ₹1,28,253 | ₹3,01,685 | 12.5% |
 
-## 7. Deployment on Streamlit Community Cloud
-- **Verified Live URL:** [https://autovalue-used-car-price-estimator.streamlit.app/](https://autovalue-used-car-price-estimator.streamlit.app/)
-- **Repository:** `atharva932006/Used-Car-Price-Prediction` (`main` branch, main file `app.py`)
+The price range shown is an 80% range set from cross-validation errors. On the test split it held 80.4% of cars.
 
-To redeploy or fork your own instance:
-1. Push the `Used-Car-Price-Prediction` folder contents to a GitHub repository (`main` branch) including `models/best_model.pkl`, `models/model_metrics.json`, `data/used_cars.csv`, `requirements.txt`, and `app.py`.
-2. Sign in to [share.streamlit.io](https://share.streamlit.io/) with your GitHub account.
-3. Click **New app**, select your repository and branch (`main`), and set **Main file path** to `app.py`.
-4. Click **Deploy** — Streamlit Cloud installs `requirements.txt` and launches **AutoValue** at your public `*.streamlit.app` URL. (If the cloud runtime uses a newer `scikit-learn` version than the pickled model, `app.py` automatically rebuilds the pipeline on cold start via `train_model.py`.)
+These scores are not directly comparable with version 2 (R² 0.707 on 185 cars): the data, features and prices all changed.
+
+## What changed from version 2
+
+| | Version 2 | Version 3 |
+|---|---|---|
+| Listings | 922, up to model year 2020 | 33,648, up to model year 2026 (11,511 built after 2020) |
+| Car model used as an input | No | Yes, the strongest input |
+| Winner picked on | Test split | Cross-validation |
+| Price range | ± average error for every car | 80% range measured by price band |
+
+Version 2 still runs: `pip install -r requirements-dev.txt`, then `streamlit run legacy/app_v2.py`.
+
+## How it fits together
+
+```
+app.py              Streamlit entry: loads the model, answers valuation requests
+valuation.py        Input checks, prediction, what-ifs, nearby listings
+train_model.py      Cleaning, three models, cross-validation, metrics, chart data
+frontend/           The interface (HTML, CSS, JavaScript; no build step)
+models/             Saved pipeline, metrics and chart data
+data/               Original and 2025-26 listings (see DATA_SOURCES.md)
+notebooks/          Original notebook and the 3.0 notebook
+legacy/             Version 2 app, training script and model
+tests/              Checks on inference, validation and data
+```
+
+The interface is a Streamlit component. It sends the car's details to Python with `setComponentValue`; Streamlit reruns `app.py`, which validates them, predicts and passes the result back.
+
+## Deploy
+
+Push to the branch your Streamlit Community Cloud app watches and keep `app.py` as the main file. Choose Python 3.11 or newer in the app's advanced settings. If the installed scikit-learn can't load the saved model, the app retrains from the bundled data on first start.
+
+## Limits
+
+- Prices are asking prices, not final sale prices.
+- Trim, city, condition, service history and accidents are not inputs.
+- Errors are larger for cars under ₹3 lakh (median 19%) and over ₹20 lakh (15%).
+- Small "what if" changes can wobble, so the app shows changes under 4% as "Little change".
+- Very recent cars are thin in the data: 12 from 2026 before cleaning.

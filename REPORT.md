@@ -1,3 +1,27 @@
+# AutoValue 3.0 update
+
+The original report follows unchanged below. It describes version 2, now in `legacy/`.
+
+**Problem found.** The original data had no car built after 2020 and recorded 2020 prices. The inputs also left out the car's model, so an Alto and a Vitara Brezza were both just "Maruti".
+
+**Data.** 36,919 listings from CarDekho, Cars24 and Spinny, collected in 2025 and up to April 2026, with sources and licences in `DATA_SOURCES.md`. Cleaning removed 3,178 repeat listings of the same car and 93 out-of-range rows, leaving 33,648, of which 11,511 were built after 2020. Removing repeats first matters: the same car in both training and test data would inflate the score.
+
+**Method.** All three algorithms learn the logarithm of price. Linear Regression uses one-hot encoding; the trees use cross-fitted target encoding for brand and car model. Tuning and selection use 5-fold cross-validation on 26,918 training cars, and 6,730 test cars are scored once.
+
+| Model | CV R² | Test R² | Test MAE | Test RMSE |
+|---|---|---|---|---|
+| **Random Forest (selected)** | **0.889** | **0.907** | **₹1,22,297** | **₹2,68,385** |
+| Decision Tree | 0.859 | 0.866 | ₹1,41,683 | ₹3,21,468 |
+| Linear Regression | 0.841 | 0.882 | ₹1,28,253 | ₹3,01,685 |
+
+**Findings.** Scrambling the car model costs 0.794 of R², age 0.278 and brand 0.201; kilometres cost only 0.029. Among cars 5 to 7 years old, the median asking price does not fall with kilometres. One likely reason is mix: diesel is 12% of those cars at 20,000 to 40,000 km and 52% at 1 to 1.5 lakh km.
+
+**Rejected idea.** Forcing price to fall with age, kilometres and owners raised cross-validated MAE from about ₹1.27 lakh to ₹1.42 lakh, so it was left out.
+
+**Uncertainty.** The 80% price range held 80.4% of test cars overall, but only 76% of cars under ₹3 lakh and 73% of those over ₹20 lakh.
+
+---
+
 # Project Report — Case Study No. 191
 ## Used Car Price Prediction System Using Machine Learning (*AutoValue*)
 
