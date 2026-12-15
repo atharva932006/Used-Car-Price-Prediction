@@ -9,7 +9,9 @@ ColumnTransformer + RandomForestRegressor pipeline trained on a curated
 
 from __future__ import annotations
 
+import inspect
 import json
+import warnings
 from pathlib import Path
 from typing import Any
 
@@ -189,6 +191,16 @@ def inject_custom_css() -> None:
             border-radius: 12px;
             padding: 1.35rem 1.5rem;
         }}
+        div[data-testid="stFormSubmitButton"] button {{
+            background-color: #0284C7;
+            border: 1px solid {ACCENT_BLUE};
+            color: {TEXT_PRIMARY};
+            font-weight: 600;
+        }}
+        div[data-testid="stFormSubmitButton"] button:hover {{
+            background-color: #0369A1;
+            border-color: #7DD3FC;
+        }}
         .stTabs [data-baseweb="tab-list"] {{
             gap: 0.5rem;
             border-bottom: 1px solid {BORDER_SUBTLE};
@@ -236,13 +248,27 @@ def format_lakhs(amount: float | int) -> str:
     return f"₹{float(amount) / 100_000:.2f} Lakhs"
 
 
-@st.cache_resource(show_spinner=False)
+@st.cache_resource(show_spinner="Preparing ML prediction pipeline...")
 def load_pipeline():
-    """Load the saved Joblib preprocessing + regression pipeline."""
-    if not MODEL_PATH.exists():
-        raise FileNotFoundError(
-            f"Saved model not found at {MODEL_PATH}. Run `python train_model.py` first."
-        )
+    """Load the saved Joblib pipeline, rebuilding if runtime scikit-learn version differs."""
+    if MODEL_PATH.exists():
+        try:
+            with warnings.catch_warnings(record=True) as caught:
+                warnings.simplefilter("always")
+                pipeline = joblib.load(MODEL_PATH)
+            mismatch = any(
+                "InconsistentVersionWarning" in type(w.message).__name__
+                for w in caught
+            )
+            if not mismatch:
+                return pipeline
+        except Exception:
+            pass
+
+    from train_model import train_and_evaluate
+
+    train_and_evaluate()
+    load_metrics.clear()
     return joblib.load(MODEL_PATH)
 
 
@@ -353,6 +379,18 @@ def style_altair_chart(chart: alt.Chart) -> alt.Chart:
             anchor="start",
         )
     )
+
+
+_ALTAIR_HAS_WIDTH = "width" in inspect.signature(st.altair_chart).parameters
+
+
+def render_altair_chart(chart: alt.Chart) -> None:
+    """Render an Altair chart compatibly across Streamlit 1.50 and 1.68+."""
+    styled = style_altair_chart(chart)
+    if _ALTAIR_HAS_WIDTH:
+        st.altair_chart(styled, width="stretch")
+    else:
+        st.altair_chart(styled, use_container_width=True)
 
 
 def render_header_and_kpis(metrics: dict[str, Any]) -> None:
@@ -631,7 +669,7 @@ def render_model_analysis_tab(metrics: dict[str, Any]) -> None:
             )
             .properties(title="Error Metrics by Model (Lower is Better)", height=310)
         )
-        st.altair_chart(style_altair_chart(err_chart), use_container_width=True)
+        render_altair_chart(err_chart)
 
     with c2:
         r2_chart = (
@@ -647,7 +685,7 @@ def render_model_analysis_tab(metrics: dict[str, Any]) -> None:
             )
             .properties(title="Explained Variance R² (Higher is Better)", height=310)
         )
-        st.altair_chart(style_altair_chart(r2_chart), use_container_width=True)
+        render_altair_chart(r2_chart)
 
     best = metrics["best_model"]
     st.info(
@@ -677,7 +715,7 @@ def render_model_analysis_tab(metrics: dict[str, Any]) -> None:
             )
             .properties(title="Permutation Importance (6 Raw Features)", height=300)
         )
-        st.altair_chart(style_altair_chart(perm_chart), use_container_width=True)
+        render_altair_chart(perm_chart)
 
     with f2:
         avp_df = pd.DataFrame(metrics["test_actual_vs_predicted"])
@@ -703,7 +741,7 @@ def render_model_analysis_tab(metrics: dict[str, Any]) -> None:
         avp_chart = (scatter + diag_line).properties(
             title="Test Set: Actual vs Predicted Selling Price", height=300
         )
-        st.altair_chart(style_altair_chart(avp_chart), use_container_width=True)
+        render_altair_chart(avp_chart)
 
     enc_df = pd.DataFrame(metrics["encoded_feature_importance"]).head(12)
     enc_chart = (
@@ -719,7 +757,7 @@ def render_model_analysis_tab(metrics: dict[str, Any]) -> None:
         )
         .properties(title="Top 12 Encoded Drivers (Random Forest Split Importance)", height=340)
     )
-    st.altair_chart(style_altair_chart(enc_chart), use_container_width=True)
+    render_altair_chart(enc_chart)
 
 
 def render_dataset_overview_tab(metrics: dict[str, Any], df_clean: pd.DataFrame) -> None:
@@ -751,7 +789,7 @@ def render_dataset_overview_tab(metrics: dict[str, Any], df_clean: pd.DataFrame)
             )
             .properties(title="Selling Price Distribution (Cleaned Dataset)", height=300)
         )
-        st.altair_chart(style_altair_chart(hist_chart), use_container_width=True)
+        render_altair_chart(hist_chart)
 
     with c2:
         top_brands = df_clean["brand"].value_counts().head(10).index.tolist()
@@ -774,7 +812,7 @@ def render_dataset_overview_tab(metrics: dict[str, Any], df_clean: pd.DataFrame)
             )
             .properties(title="Median Selling Price by Top 10 Brands", height=300)
         )
-        st.altair_chart(style_altair_chart(brand_chart), use_container_width=True)
+        render_altair_chart(brand_chart)
 
     c3, c4 = st.columns(2, gap="large")
     with c3:
@@ -798,7 +836,7 @@ def render_dataset_overview_tab(metrics: dict[str, Any], df_clean: pd.DataFrame)
             )
             .properties(title="Manufacturing Year vs Selling Price", height=300)
         )
-        st.altair_chart(style_altair_chart(yr_chart), use_container_width=True)
+        render_altair_chart(yr_chart)
 
     with c4:
         fuel_summary = (
@@ -826,7 +864,7 @@ def render_dataset_overview_tab(metrics: dict[str, Any], df_clean: pd.DataFrame)
             )
             .properties(title="Average Price by Fuel Type & Transmission", height=300)
         )
-        st.altair_chart(style_altair_chart(fuel_chart), use_container_width=True)
+        render_altair_chart(fuel_chart)
 
     with st.expander("Preview Cleaned Dataset Sample (First 25 Records)"):
         st.dataframe(df_clean.head(25), width="stretch", hide_index=True)
