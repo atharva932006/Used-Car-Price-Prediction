@@ -3,6 +3,9 @@
 
 An end-to-end academic machine learning system that predicts Indian used car resale prices (in INR) from vehicle specifications, backed by a leak-free Scikit-learn preprocessing and regression pipeline and an interactive Streamlit web dashboard.
 
+- **Live Deployed App:** [https://autovalue-used-car-price-estimator.streamlit.app/](https://autovalue-used-car-price-estimator.streamlit.app/)
+- **GitHub Repository:** [https://github.com/atharva932006/Used-Car-Price-Prediction](https://github.com/atharva932006/Used-Car-Price-Prediction)
+
 ---
 
 ## 1. Problem Statement & Objectives
@@ -124,8 +127,12 @@ Used-Car-Price-Prediction/
 
 ---
 
-## 7. Deploying to Streamlit Community Cloud
-1. Push the `Used-Car-Price-Prediction` folder contents to a public or private GitHub repository (`main` branch). Ensure `models/best_model.pkl`, `models/model_metrics.json`, `data/used_cars.csv`, `requirements.txt`, and `app.py` are committed.
+## 7. Deployment on Streamlit Community Cloud
+- **Verified Live URL:** [https://autovalue-used-car-price-estimator.streamlit.app/](https://autovalue-used-car-price-estimator.streamlit.app/)
+- **Repository:** `atharva932006/Used-Car-Price-Prediction` (`main` branch, main file `app.py`)
+
+To redeploy or fork your own instance:
+1. Push the `Used-Car-Price-Prediction` folder contents to a GitHub repository (`main` branch) including `models/best_model.pkl`, `models/model_metrics.json`, `data/used_cars.csv`, `requirements.txt`, and `app.py`.
 2. Sign in to [share.streamlit.io](https://share.streamlit.io/) with your GitHub account.
 3. Click **New app**, select your repository and branch (`main`), and set **Main file path** to `app.py`.
-4. Click **Deploy** — Streamlit Cloud will install `requirements.txt` and launch **AutoValue** at your public `*.streamlit.app` URL.
+4. Click **Deploy** — Streamlit Cloud installs `requirements.txt` and launches **AutoValue** at your public `*.streamlit.app` URL. (If the cloud runtime uses a newer `scikit-learn` version than the pickled model, `app.py` automatically rebuilds the pipeline on cold start via `train_model.py`.)
